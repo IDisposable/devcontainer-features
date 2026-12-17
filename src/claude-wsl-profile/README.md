@@ -1,8 +1,45 @@
 # Claude config from the Windows profile (WSL)
 
 Makes `%USERPROFILE%\.claude` appear inside the container at its WSL
-path (`/mnt/c/Users/<you>/.claude`), so `~/.claude/settings.json` and
-`settings.local.json` symlinks that point there resolve.
+path (`/mnt/c/Users/<you>/.claude`), so `~/.claude` links that point
+there resolve.
+
+## Quickstart
+
+1. **Used Claude Code in a devcontainer before, or have links from
+   `~/.claude` into Windows?** Do [MIGRATING.md](MIGRATING.md) steps 1
+   and 2 first, so you do not lose anything.
+2. **PowerShell:** check that WSL gets `USERPROFILE`:
+
+   ```powershell
+   wsl -e sh -c 'echo $USERPROFILE'    # expect /mnt/c/Users/<you>
+   ```
+
+   If it prints nothing, do [Setup](#setup) step 1.
+3. **WSL:** bind the volume to the Windows folder, and check it:
+
+   ```bash
+   docker volume create --driver local --opt type=none --opt o=bind \
+     --opt device="$USERPROFILE/.claude" claude-wsl-profile
+   docker volume inspect claude-wsl-profile --format '{{.Options.device}}'   # expect /mnt/c/Users/<you>/.claude
+   ```
+
+4. **VS Code:** run **Preferences: Open User Settings (JSON)** and add:
+
+   ```json
+   "dev.containers.defaultFeatures": {
+       "ghcr.io/idisposable/devcontainer-features/claude-wsl-profile:1": {}
+   }
+   ```
+
+5. Rebuild the container, then do the [Check](#check).
+
+Problems: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+## Use
+
+For all containers, use the user setting in Quickstart step 4. For one
+repository, add the feature to its `devcontainer.json`:
 
 ```json
 "features": {
@@ -10,23 +47,21 @@ path (`/mnt/c/Users/<you>/.claude`), so `~/.claude/settings.json` and
 }
 ```
 
-Or for every container, in VS Code user settings:
+To move from a repository line to the user setting, see
+[MIGRATING.md](MIGRATING.md) step 3.
 
-```json
-"dev.containers.defaultFeatures": {
-    "ghcr.io/idisposable/devcontainer-features/claude-wsl-profile:1": {}
-}
-```
+## Setup
 
-## Setup (once per machine)
+Do this once per machine. It needs Docker Engine running in WSL.
+Docker Desktop does not see `/mnt/c` paths in volume options.
 
 1. Pass `USERPROFILE` into WSL. Windows shares a variable with WSL when
    its name is in the Windows `WSLENV` variable. The `/p` suffix
    converts the path from `C:\Users\<you>` to `/mnt/c/Users/<you>`.
 
    In **PowerShell on Windows** (not WSL; no admin needed), add
-   `USERPROFILE/p` to your user-level `WSLENV`, keeping any entries
-   already there. Running it twice changes nothing:
+   `USERPROFILE/p` to your user-level `WSLENV`, and keep the entries
+   that are there. Running it twice changes nothing:
 
    ```powershell
    $cur = [Environment]::GetEnvironmentVariable('WSLENV', 'User')
@@ -37,8 +72,8 @@ Or for every container, in VS Code user settings:
    [Environment]::GetEnvironmentVariable('WSLENV', 'User')
    ```
 
-   Then restart WSL and every VS Code window, since programs only see
-   the new value when they start:
+   Close every VS Code window, then restart WSL. Programs only see the
+   new value when they start:
 
    ```powershell
    wsl --shutdown
@@ -50,9 +85,10 @@ Or for every container, in VS Code user settings:
    wsl -e sh -c 'echo $USERPROFILE'    # expect /mnt/c/Users/<you>
    ```
 
-   Avoid `setx WSLENV "%WSLENV%:USERPROFILE/p"`: it saves the current
-   window's `WSLENV`, which can include entries Windows Terminal adds
-   for its own sessions, and it truncates at 1024 characters.
+   Do not use `setx WSLENV "%WSLENV%:USERPROFILE/p"`. It saves the
+   current window's `WSLENV`, which can include entries that Windows
+   Terminal adds for its own sessions, and it truncates at 1024
+   characters.
 2. In WSL, create the `claude-wsl-profile` Docker volume bound to the
    Windows folder, then check it:
 
@@ -62,11 +98,8 @@ Or for every container, in VS Code user settings:
    docker volume inspect claude-wsl-profile --format '{{.Options.device}}'
    ```
 
-   The second command should print `/mnt/c/Users/<you>/.claude`. If it
-   prints nothing, see [Troubleshooting](#troubleshooting).
-
-Needs Docker Engine running in WSL. Docker Desktop doesn't see
-`/mnt/c` paths in volume options.
+   The second command must print `/mnt/c/Users/<you>/.claude`. If it
+   prints nothing, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Check
 
@@ -77,93 +110,17 @@ ls -lL ~/.claude/settings.json       # the Windows file, not "No such file"
 mount | grep '/mnt/c/Users/'         # one line: type 9p, path=C:\
 ```
 
-## Migrating a repository to the user-level default
-
-Use this when a repository lists this feature in its own
-`devcontainer.json`, and you want it in all containers from your
-VS Code user settings. Do one repository first. Do the others only
-after it works.
-
-1. Make sure that the feature works in that repository now. Do the
-   [Check](#check).
-2. Add the default. In VS Code, run **Preferences: Open User Settings
-   (JSON)** and add:
-
-   ```json
-   "dev.containers.defaultFeatures": {
-       "ghcr.io/idisposable/devcontainer-features/claude-wsl-profile:1": {}
-   }
-   ```
-
-   If `dev.containers.defaultFeatures` exists, add the line to it. Do
-   not make a second key.
-3. In the repository's `devcontainer.json`, remove the
-   `claude-wsl-profile` line and its comment. Do not remove the
-   repository's own `~/.claude` and `~/.claude.json` mounts. This
-   feature does not replace them.
-4. Run **Dev Containers: Rebuild Container**, then do the
-   [Check](#check) again.
-5. Commit the `devcontainer.json` change. Other contributors see no
-   change, because the feature never gave them a working mount.
-
-For more repositories, do steps 3 to 5 only.
-
-To roll back, put the line back in `devcontainer.json`, or remove the
-user setting, and rebuild. The volume and the Windows folder do not
-change.
-
 ## Without setup
 
 Containers still build. Docker creates `claude-wsl-profile` as an
-empty volume, and it's mounted at `/mnt/c/Users/<you>/.claude`, or at
-`/mnt/claude-wsl-profile/.claude` when `USERPROFILE` is unset. The
-links then point at an empty folder.
-
-## Troubleshooting
-
-### The volume check prints nothing, or the container's `.claude` is empty
-
-A container built with this feature before setup made
-`claude-wsl-profile` as a plain empty volume. Running
-`docker volume create` again on an existing volume succeeds without
-changing it, so it stays empty.
-
-The empty volume holds nothing of yours. Recreate it:
-
-1. Find the containers using it, and stop and remove them (rebuilding
-   recreates them):
-
-   ```bash
-   docker ps -a --filter volume=claude-wsl-profile
-   ```
-
-2. Remove the empty volume, after confirming it has no `device`:
-
-   ```bash
-   docker volume inspect claude-wsl-profile --format '{{.Options}}'   # expect map[]
-   docker volume rm claude-wsl-profile
-   ```
-
-3. Run setup step 2 again.
-
-Removing the volume never touches the Windows folder; a bound volume
-only points at it.
-
-### `echo $USERPROFILE` prints nothing in WSL
-
-Check the saved value in PowerShell:
-
-```powershell
-[Environment]::GetEnvironmentVariable('WSLENV', 'User')
-```
-
-- `USERPROFILE/p` missing: run setup step 1.
-- Present: WSL or the window you checked from started before it was
-  added. Close all VS Code windows, run `wsl --shutdown`, and check
-  again from a new PowerShell window.
+empty volume, and mounts it at `/mnt/c/Users/<you>/.claude`, or at
+`/mnt/claude-wsl-profile/.claude` when `USERPROFILE` is not set. The
+links then point at an empty folder. A container can save settings
+into that volume. Before you remove it, see
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Security
 
 The volume is read-write. Code running in the container can change the
-host's Claude settings, including hooks the host then runs. Leave the
-feature off when opening repositories you don't trust.
+host's Claude settings, including hooks the host then runs. Do not use
+the feature when you open repositories that you do not trust.
