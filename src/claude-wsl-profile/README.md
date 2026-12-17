@@ -21,8 +21,8 @@ Or for every container, in VS Code user settings:
 ## Setup (once per machine)
 
 1. Pass `USERPROFILE` into WSL. Windows shares a variable with WSL when
-   its name is in the Windows `WSLENV` variable; the `/p` suffix
-   converts the path (`C:\Users\<you>` → `/mnt/c/Users/<you>`).
+   its name is in the Windows `WSLENV` variable. The `/p` suffix
+   converts the path from `C:\Users\<you>` to `/mnt/c/Users/<you>`.
 
    In **PowerShell on Windows** (not WSL; no admin needed), add
    `USERPROFILE/p` to your user-level `WSLENV`, keeping any entries
@@ -67,6 +67,50 @@ Or for every container, in VS Code user settings:
 
 Needs Docker Engine running in WSL. Docker Desktop doesn't see
 `/mnt/c` paths in volume options.
+
+## Check
+
+In the container:
+
+```bash
+ls -lL ~/.claude/settings.json       # the Windows file, not "No such file"
+mount | grep '/mnt/c/Users/'         # one line: type 9p, path=C:\
+```
+
+## Migrating a repository to the user-level default
+
+Use this when a repository lists this feature in its own
+`devcontainer.json`, and you want it in all containers from your
+VS Code user settings. Do one repository first. Do the others only
+after it works.
+
+1. Make sure that the feature works in that repository now. Do the
+   [Check](#check).
+2. Add the default. In VS Code, run **Preferences: Open User Settings
+   (JSON)** and add:
+
+   ```json
+   "dev.containers.defaultFeatures": {
+       "ghcr.io/idisposable/devcontainer-features/claude-wsl-profile:1": {}
+   }
+   ```
+
+   If `dev.containers.defaultFeatures` exists, add the line to it. Do
+   not make a second key.
+3. In the repository's `devcontainer.json`, remove the
+   `claude-wsl-profile` line and its comment. Do not remove the
+   repository's own `~/.claude` and `~/.claude.json` mounts. This
+   feature does not replace them.
+4. Run **Dev Containers: Rebuild Container**, then do the
+   [Check](#check) again.
+5. Commit the `devcontainer.json` change. Other contributors see no
+   change, because the feature never gave them a working mount.
+
+For more repositories, do steps 3 to 5 only.
+
+To roll back, put the line back in `devcontainer.json`, or remove the
+user setting, and rebuild. The volume and the Windows folder do not
+change.
 
 ## Without setup
 
