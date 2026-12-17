@@ -1,15 +1,15 @@
 {
     "id": "claude-wsl-profile",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "name": "Claude config from the Windows profile (WSL)",
-    "description": "Mounts the Windows profile's .claude folder at its WSL path, so links from ~/.claude into it resolve inside the container.",
+    "description": "Mounts the Windows profile's .claude folder at its WSL path, so links from ~/.claude into it resolve inside the container. Never blocks a build: until set up, the mount is an empty volume.",
     "documentationURL": "https://github.com/IDisposable/devcontainer-features/tree/main/src/claude-wsl-profile",
     "options": {},
     "mounts": [
         {
-            "type": "bind",
-            "source": "${localEnv:USERPROFILE}/.claude",
-            "target": "${localEnv:USERPROFILE}/.claude"
+            "type": "volume",
+            "source": "claude-wsl-profile",
+            "target": "${localEnv:USERPROFILE:/mnt/claude-wsl-profile}/.claude"
         }
     ]
 }
