@@ -20,10 +20,39 @@ Or for every container, in VS Code user settings:
 
 ## Setup (once per machine)
 
-1. Pass `USERPROFILE` into WSL: the Windows user environment variable
-   `WSLENV` contains `USERPROFILE/p`. In WSL, `echo $USERPROFILE` should
-   print `/mnt/c/Users/<you>`. After changing it, run `wsl --shutdown`
-   and restart VS Code.
+1. Pass `USERPROFILE` into WSL. Windows shares a variable with WSL when
+   its name is in the Windows `WSLENV` variable; the `/p` suffix
+   converts the path (`C:\Users\<you>` → `/mnt/c/Users/<you>`).
+
+   In **PowerShell on Windows** (not WSL; no admin needed), add
+   `USERPROFILE/p` to your user-level `WSLENV`, keeping any entries
+   already there. Running it twice changes nothing:
+
+   ```powershell
+   $cur = [Environment]::GetEnvironmentVariable('WSLENV', 'User')
+   $parts = @($cur -split ':' | Where-Object { $_ })
+   if ($parts -notcontains 'USERPROFILE/p') {
+       [Environment]::SetEnvironmentVariable('WSLENV', (($parts + 'USERPROFILE/p') -join ':'), 'User')
+   }
+   [Environment]::GetEnvironmentVariable('WSLENV', 'User')
+   ```
+
+   Then restart WSL and every VS Code window, since programs only see
+   the new value when they start:
+
+   ```powershell
+   wsl --shutdown
+   ```
+
+   Check from a **new** PowerShell window:
+
+   ```powershell
+   wsl -e sh -c 'echo $USERPROFILE'    # expect /mnt/c/Users/<you>
+   ```
+
+   Avoid `setx WSLENV "%WSLENV%:USERPROFILE/p"`: it saves the current
+   window's `WSLENV`, which can include entries Windows Terminal adds
+   for its own sessions, and it truncates at 1024 characters.
 2. In WSL, create the `claude-wsl-profile` Docker volume bound to the
    Windows folder, then check it:
 
@@ -78,8 +107,16 @@ only points at it.
 
 ### `echo $USERPROFILE` prints nothing in WSL
 
-`WSLENV` is missing `USERPROFILE/p`, or WSL hasn't restarted since it
-was added. Fix it as in setup step 1, then `wsl --shutdown`.
+Check the saved value in PowerShell:
+
+```powershell
+[Environment]::GetEnvironmentVariable('WSLENV', 'User')
+```
+
+- `USERPROFILE/p` missing: run setup step 1.
+- Present: WSL or the window you checked from started before it was
+  added. Close all VS Code windows, run `wsl --shutdown`, and check
+  again from a new PowerShell window.
 
 ## Security
 
